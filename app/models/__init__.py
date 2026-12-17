@@ -1,5 +1,15 @@
 from app.models.tenant import Tenant
 from app.models.user import User
 from app.models.api_key import APIKey
+from app.models.document import Document, DocumentStatus
+from app.models.conversation import Conversation, Message
 
-__all__ = ["Tenant", "User", "APIKey"]
+__all__ = [
+    "Tenant",
+    "User",
+    "APIKey",
+    "Document",
+    "DocumentStatus",
+    "Conversation",
+    "Message",
+]
