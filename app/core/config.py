@@ -72,6 +72,7 @@ class Settings(BaseSettings):
     # ---- RAG chat ----
     RETRIEVAL_TOP_K: int = 4
     RETRIEVAL_MIN_SCORE: float = 0.35
+    RETRIEVAL_KEYWORD_WEIGHT: float = 0.2  # how much shared words count next to meaning
     CONTEXT_MAX_CHARS: int = 2800   # prompt reading dominates latency on CPU
     CHAT_HISTORY_MESSAGES: int = 4
     CHAT_HISTORY_CHARS: int = 400

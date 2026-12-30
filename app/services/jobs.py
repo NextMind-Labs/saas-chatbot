@@ -13,21 +13,27 @@ from app.models import Document, DocumentStatus, Job, JobStatus
 
 INGEST = "ingest_document"
 WEBHOOK = "deliver_webhook"
+WEBSITE = "sync_website"
+
+
+def enqueue_once(db: Session, tenant_id: int, job_type: str, resource_id: int) -> None:
+    """Queue a job unless the same one is already waiting. The caller commits."""
+    waiting = db.scalar(
+        select(Job.id).where(
+            Job.type == job_type,
+            Job.resource_id == resource_id,
+            Job.status == JobStatus.QUEUED,
+        )
+    )
+    if not waiting:
+        db.add(Job(tenant_id=tenant_id, type=job_type, resource_id=resource_id))
 
 
 def enqueue_ingestion(db: Session, document: Document) -> None:
     """Queue a document. The caller commits. A document is never queued twice."""
     document.status = DocumentStatus.QUEUED
     document.error_message = None
-    already = db.scalar(
-        select(Job.id).where(
-            Job.type == INGEST,
-            Job.resource_id == document.id,
-            Job.status == JobStatus.QUEUED,
-        )
-    )
-    if not already:
-        db.add(Job(tenant_id=document.tenant_id, type=INGEST, resource_id=document.id))
+    enqueue_once(db, document.tenant_id, INGEST, document.id)
 
 
 def claim_next(db: Session) -> Job | None:

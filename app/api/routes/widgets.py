@@ -12,14 +12,17 @@ from app.api.dependencies import bearer_scheme, require_admin
 from app.core.rate_limit import client_ip, enforce
 from app.core.security import create_widget_token, decode_widget_token
 from app.db.session import get_db
-from app.models import Tenant, User, Widget
+from app.models import Conversation, Lead, Message, Tenant, User, Widget
+from app.schemas.growth import LeadCreate
 from app.schemas.integration import (
     WidgetChatRequest,
+    WidgetFeedback,
     WidgetFields,
     WidgetResponse,
     WidgetSessionResponse,
 )
 from app.services import chat as chat_service
+from app.services import webhooks
 from app.services.chat import Actor
 from app.services.usage import audit
 
@@ -113,6 +116,9 @@ def widget_config(public_key: str, request: Request, db: Session = Depends(get_d
         "color": widget.color,
         "welcome_message": tenant.welcome_message,
         "show_sources": widget.show_sources,
+        "starters": widget.starters,
+        "collect_leads": widget.collect_leads,
+        "support_contact": tenant.support_contact,
     }
 
 
@@ -126,6 +132,19 @@ def widget_session(public_key: str, request: Request, db: Session = Depends(get_
     )
 
 
+def _visitor(request: Request, credentials, db: Session) -> tuple[Widget, Actor]:
+    try:
+        payload = decode_widget_token(credentials.credentials if credentials else "")
+        session_id, widget_id = str(payload["sub"]), int(payload["wid"])
+    except (jwt.InvalidTokenError, KeyError, ValueError):
+        raise HTTPException(status_code=401, detail="Invalid or expired session")
+    widget = _active(db, db.get(Widget, widget_id))
+    _check_origin(request, widget)
+    return widget, Actor(
+        tenant_id=widget.tenant_id, channel="widget", external_user_id=session_id
+    )
+
+
 @public_router.post("/chat")
 def widget_chat(
     data: WidgetChatRequest,
@@ -134,18 +153,12 @@ def widget_chat(
     db: Session = Depends(get_db),
 ):
     """Always streams (SSE)."""
-    try:
-        payload = decode_widget_token(credentials.credentials if credentials else "")
-        session_id, widget_id = str(payload["sub"]), int(payload["wid"])
-    except (jwt.InvalidTokenError, KeyError, ValueError):
-        raise HTTPException(status_code=401, detail="Invalid or expired session")
-    widget = _active(db, db.get(Widget, widget_id))
-    _check_origin(request, widget)
+    widget, actor = _visitor(request, credentials, db)
+    session_id = actor.external_user_id
     enforce("widget_visitor", session_id, 10, 60)
     enforce("widget_ip", client_ip(request), 100, 3600)
 
     show_sources = widget.show_sources
-    actor = Actor(tenant_id=widget.tenant_id, channel="widget", external_user_id=session_id)
     turn = chat_service.prepare(db, actor, data.question, data.conversation_id)
 
     def for_visitors(result: dict) -> dict:
@@ -157,9 +170,57 @@ def widget_chat(
         ]
         return {
             "conversation_id": result["conversation_id"],
+            "message_id": result["message_id"],
             "answer": result["answer"],
             "grounded": result["grounded"],
+            "no_answer": result["no_answer"],
             "sources": sources if show_sources else [],
         }
 
     return chat_service.sse(turn, for_visitors)
+
+
+@public_router.post("/feedback")
+def widget_feedback(
+    data: WidgetFeedback,
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    db: Session = Depends(get_db),
+):
+    _, actor = _visitor(request, credentials, db)
+    enforce("widget_feedback", actor.external_user_id, 30, 600)
+    message = db.scalar(
+        select(Message)
+        .join(Conversation, Conversation.id == Message.conversation_id)
+        .where(Message.id == data.message_id, Message.role == "assistant", *actor.owns())
+    )
+    if not message:
+        raise HTTPException(status_code=404, detail="Message not found")
+    message.feedback = data.value
+    db.commit()
+    return {"message": "Thank you"}
+
+
+@public_router.post("/lead", status_code=201)
+def widget_lead(
+    data: LeadCreate,
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    db: Session = Depends(get_db),
+):
+    """A visitor leaves a name and a number so that a person can get back to them."""
+    widget, actor = _visitor(request, credentials, db)
+    if not widget.collect_leads:
+        raise HTTPException(status_code=403, detail="Contact requests are off")
+    enforce("lead_visitor", actor.external_user_id, 3, 3600)
+    enforce("lead_ip", client_ip(request), 10, 3600)
+    if data.conversation_id is not None:
+        chat_service.find_conversation(db, actor, data.conversation_id)
+    lead = Lead(tenant_id=widget.tenant_id, **data.model_dump())
+    db.add(lead)
+    db.flush()
+    webhooks.emit(db, widget.tenant_id, "lead.created", {
+        "lead_id": lead.id, "name": lead.name, "contact": lead.contact, "note": lead.note,
+    })
+    db.commit()
+    return {"message": "Received"}

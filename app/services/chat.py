@@ -253,6 +253,7 @@ def run(turn: Turn) -> Iterator[tuple[str, dict]]:
             "sources": sources,
             # small talk is neither grounded nor a failure to answer
             "grounded": bool(grounded),
+            "no_answer": grounded is False,
             "model": model,
             "cached": cached,
             "latency_ms": latency,

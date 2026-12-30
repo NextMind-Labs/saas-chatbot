@@ -6,26 +6,16 @@ import { attempt, Dialog, Head, Pending, Table, useLoad } from "@/components/ui"
 import { api, when, type Message } from "@/lib/api";
 
 type Conversation = { id: number; title: string; channel: string; external_user_id: string | null; updated_at: string };
-type Gap = { question: string; channel: string; asked_at: string };
 const CHANNEL: Record<string, string> = { widget: "الموقع", api: "API", dashboard: "لوحة التحكم" };
 
 export default function Page() {
   const [open, setOpen] = useState<{ title: string; messages: Message[] }>();
-  const { data, error, reload } = useLoad(() =>
-    Promise.all([api<Conversation[]>("GET", "/insights/conversations"), api<Gap[]>("GET", "/insights/unanswered")]));
-  if (!data) return <Pending error={error} reload={reload} />;
-  const [conversations, gaps] = data;
+  const { data: conversations, error, reload } = useLoad(() => api<Conversation[]>("GET", "/insights/conversations"));
+  if (!conversations) return <Pending error={error} reload={reload} />;
   return (
     <>
       <Head title="محادثات العملاء" sub="المحادثات الواردة من موقعك ومن الـ API." />
       <section className="card">
-        <h2>أسئلة لم يجد لها المساعد إجابة</h2>
-        <p className="muted">ارفع ملفاً يجيب عنها ليرد عليها في المرة التالية.</p>
-        <Table heads={["السؤال", "من", "الوقت"]} empty="لا توجد أسئلة بلا إجابة."
-          rows={gaps.map((g, i) => ({ key: i, cells: [<span key="q" dir="auto">{g.question}</span>, CHANNEL[g.channel], when(g.asked_at)] }))} />
-      </section>
-      <section className="card">
-        <h2>كل المحادثات</h2>
         <Table heads={["أول سؤال", "من", "العميل", "آخر رسالة", ""]} empty="لا توجد محادثات بعد. أضف الويدجت إلى موقعك من صفحة الربط."
           rows={conversations.map(c => ({
             key: c.id,

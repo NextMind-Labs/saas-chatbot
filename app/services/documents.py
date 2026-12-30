@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.models import Document, DocumentStatus, Tenant
+from app.models import Document, DocumentStatus, QAEntry, Tenant
 from app.services import jobs, storage, vector_store
 from app.services.file_validation import FileValidationError, sanitize_filename, validate_upload
 from app.services.ingestion import bump_kb_version
@@ -132,6 +132,10 @@ def delete(db: Session, document: Document, user_id: int | None) -> None:
     path = document.storage_path
     audit(db, document.tenant_id, "document.deleted", document.original_filename, user_id)
     bump_kb_version(db, document.tenant_id)
+    if (document.external_id or "").startswith("qa:"):
+        entry = db.get(QAEntry, int(document.external_id[3:]))
+        if entry and entry.tenant_id == document.tenant_id:
+            db.delete(entry)
     db.delete(document)
     db.commit()
     storage.delete_file(path)

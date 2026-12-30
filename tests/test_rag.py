@@ -1,5 +1,5 @@
 from app.services import vector_store
-from tests.conftest import CALLS, drain, fake_embed, make_tenant, upload
+from tests.conftest import CALLS, drain, fake_embed, upload
 
 
 def ask(client, headers, question, **extra):

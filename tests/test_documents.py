@@ -1,6 +1,6 @@
 import io
 
-from tests.conftest import make_tenant, upload
+from tests.conftest import upload
 
 
 def test_upload_list_get(client, tenant_a):

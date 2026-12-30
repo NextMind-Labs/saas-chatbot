@@ -4,7 +4,7 @@
     python scripts/manage.py create "Company" company-slug "Owner Name" owner@company.com
     python scripts/manage.py limits company-slug --messages 5000 --documents 500 --storage-mb 1000
     python scripts/manage.py suspend company-slug      |  activate company-slug
-    python scripts/manage.py reset-password company-slug user@company.com
+    python scripts/manage.py reset-password company-slug user@company.com   (also turns two-step login off)
     python scripts/manage.py delete company-slug       (asks for confirmation)"""
 import argparse
 import secrets
@@ -93,6 +93,7 @@ def main():
             password = secrets.token_urlsafe(12)
             user.hashed_password = hash_password(password)
             user.token_version += 1
+            user.mfa_enabled = False  # a lost phone must not lock a company out
             audit(db, tenant.id, "operator.password_reset", user.email)
             print(f"New password (shown once): {password}")
         elif args.command == "delete":

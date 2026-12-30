@@ -1,9 +1,12 @@
+import secrets
+
 from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_current_user
+from app.core import totp
 from app.core.config import settings
 from app.core.rate_limit import client_ip, enforce
 from app.core.security import create_access_token, hash_password, verify_password
@@ -15,6 +18,7 @@ from app.schemas.auth import (
     RegisterRequest,
     TokenResponse,
 )
+from app.schemas.growth import MFACode, MFADisable
 from app.services.tenants import create_tenant
 from app.services.usage import audit
 
@@ -83,9 +87,75 @@ def login(data: LoginRequest, request: Request, db: Session = Depends(get_db)):
             db.commit()
         raise HTTPException(status_code=401, detail="Invalid credentials")
 
+    if user.mfa_enabled:
+        if not data.code:
+            raise HTTPException(status_code=401, detail="Two-step code required")
+        _use_code(db, user, data.code)
     audit(db, user.tenant_id, "login", None, user.id, ip)
     db.commit()
     return _token_for(user)
+
+
+def _use_code(db: Session, user: User, code: str) -> None:
+    step = totp.matching_step(totp.secret_for(user.id, user.mfa_salt), code, user.mfa_last_step)
+    if step is None:
+        raise HTTPException(status_code=401, detail="The two-step code is wrong")
+    # Conditional, so two requests with the same code cannot both pass.
+    used = db.execute(
+        update(User)
+        .where(User.id == user.id, User.mfa_last_step < step)
+        .values(mfa_last_step=step)
+    )
+    if used.rowcount != 1:
+        raise HTTPException(status_code=401, detail="The two-step code is wrong")
+
+
+@router.post("/mfa/setup")
+def mfa_setup(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """A new secret for the authenticator app. Nothing changes until it is confirmed."""
+    if user.mfa_enabled:
+        raise HTTPException(status_code=400, detail="Two-step login is already on")
+    user.mfa_salt = secrets.token_hex(16)
+    db.commit()
+    secret = totp.secret_for(user.id, user.mfa_salt)
+    return {"secret": totp.as_text(secret), "uri": totp.uri(secret, user.email)}
+
+
+@router.post("/mfa/enable")
+def mfa_enable(
+    data: MFACode, user: User = Depends(get_current_user), db: Session = Depends(get_db)
+):
+    enforce("mfa", str(user.id), 10, 900)
+    if user.mfa_enabled or not user.mfa_salt:
+        raise HTTPException(status_code=400, detail="Start the setup again")
+    try:
+        _use_code(db, user, data.code)
+    except HTTPException as exc:  # 401 would sign the dashboard out
+        raise HTTPException(status_code=400, detail=exc.detail)
+    user.mfa_enabled = True
+    audit(db, user.tenant_id, "mfa.enabled", None, user.id)
+    db.commit()
+    return {"message": "Two-step login is on"}
+
+
+@router.post("/mfa/disable")
+def mfa_disable(
+    data: MFADisable, user: User = Depends(get_current_user), db: Session = Depends(get_db)
+):
+    enforce("mfa", str(user.id), 10, 900)
+    if not user.mfa_enabled:
+        raise HTTPException(status_code=400, detail="Two-step login is off")
+    if not verify_password(data.password, user.hashed_password):
+        raise HTTPException(status_code=400, detail="The current password is wrong")
+    try:
+        _use_code(db, user, data.code)
+    except HTTPException as exc:
+        raise HTTPException(status_code=400, detail=exc.detail)
+    user.mfa_enabled = False
+    user.mfa_salt = None
+    audit(db, user.tenant_id, "mfa.disabled", None, user.id)
+    db.commit()
+    return {"message": "Two-step login is off"}
 
 
 @router.post("/change-password", response_model=TokenResponse)

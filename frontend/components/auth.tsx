@@ -7,9 +7,12 @@ import { site, whatsappLink } from "@/lib/site";
 import { Logo } from "./logo";
 import { Form } from "./ui";
 
+const CODE_NEEDED = "اكتب رمز التحقق من تطبيق المصادقة.";
+
 export function AuthPage({ mode }: { mode: "login" | "register" }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [needsCode, setNeedsCode] = useState(false);
   const [expired, setExpired] = useState(false);
   const register = mode === "register";
 
@@ -30,9 +33,14 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
         <Form onSubmit={async data => {
           const v = Object.fromEntries(data) as Record<string, string>;
           if (register) await api("POST", "/auth/register", v);
-          const { access_token } = await api<{ access_token: string }>("POST", "/auth/login",
-            { tenant_slug: v.tenant_slug, email: v.email, password: v.password });
-          token.set(access_token);
+          try {
+            const { access_token } = await api<{ access_token: string }>("POST", "/auth/login",
+              { tenant_slug: v.tenant_slug, email: v.email, password: v.password, code: v.code || undefined });
+            token.set(access_token);
+          } catch (e) {
+            if ((e as Error).message === CODE_NEEDED && !needsCode) return setNeedsCode(true);
+            throw e;
+          }
           router.push("/app/");
         }}>
           <h1>{register ? "حساب جديد لشركتك" : "تسجيل الدخول"}</h1>
@@ -49,6 +57,7 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
               autoComplete={register ? "new-password" : "current-password"} />
             {register && <small>10 أحرف على الأقل.</small>}
           </label>
+          {needsCode && <label>رمز التحقق<input name="code" className="ltr" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" required autoFocus /><small>6 أرقام من تطبيق المصادقة على هاتفك.</small></label>}
           <button className="btn primary">{register ? "إنشاء الحساب" : "دخول"}</button>
           <p>
             {register ? <a href="/login/">لدي حساب</a>

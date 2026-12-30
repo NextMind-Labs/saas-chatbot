@@ -66,6 +66,8 @@ class Message(Base):
     sources: Mapped[list | None] = mapped_column(JSON, nullable=True)
     # False => the documents had no answer (feeds the 'unanswered questions' report)
     grounded: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    # An unanswered question that the team has dealt with
+    resolved: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     feedback: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 1 | -1
     latency_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
     model: Mapped[str | None] = mapped_column(String(100), nullable=True)

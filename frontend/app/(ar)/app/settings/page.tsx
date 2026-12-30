@@ -1,10 +1,43 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { attempt, Form, Head, Table, toast, useLoad, useSession } from "@/components/ui";
-import { api, token, when, type Tenant } from "@/lib/api";
+import { useState } from "react";
+import { attempt, Dialog, Form, Head, Table, toast, useLoad, useSession } from "@/components/ui";
+import { api, token, when, type Tenant, type User } from "@/lib/api";
 
 type Log = { action: string; target: string | null; user: string | null; at: string };
+
+function TwoStep() {
+  const { data: me, reload } = useLoad(() => api<User>("GET", "/users/me"));
+  const [setup, setSetup] = useState<{ secret: string; uri: string }>();
+  const [closing, setClosing] = useState(false);
+  const code = <label>الرمز<input name="code" className="ltr" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" required /></label>;
+  return (
+    <section className="card">
+      <div className="card-head">
+        <div><h2>التحقق بخطوتين</h2><p className="muted">رمز من هاتفك مع كلمة المرور، فلا يكفي أن تُسرق كلمة المرور وحدها.</p></div>
+        {me && (me.mfa_enabled
+          ? <button className="btn" onClick={() => setClosing(true)}>إيقاف</button>
+          : <button className="btn primary" onClick={() => attempt(async () => setSetup(await api("POST", "/auth/mfa/setup")))}>تفعيل</button>)}
+      </div>
+      {me?.mfa_enabled && <p>مفعّل على حسابك.</p>}
+      {setup && <Dialog title="تفعيل التحقق بخطوتين" onClose={() => setSetup(undefined)}>
+        <p>افتح Google Authenticator أو أي تطبيق مصادقة، واختر إضافة حساب بمفتاح، والصق المفتاح:</p>
+        <div className="mfa-key">{setup.secret.replace(/(.{4})/g, "$1 ").trim()}</div>
+        <p className="small"><a href={setup.uri}>أو افتحه مباشرة من الهاتف</a></p>
+        <Form onSubmit={async f => { await api("POST", "/auth/mfa/enable", { code: f.get("code") }); setSetup(undefined); toast("تم التفعيل."); await reload(); }}>
+          {code}<div className="row"><button className="btn primary">تأكيد</button><button type="button" className="btn" onClick={() => setSetup(undefined)}>إلغاء</button></div>
+        </Form>
+      </Dialog>}
+      {closing && <Dialog title="إيقاف التحقق بخطوتين" onClose={() => setClosing(false)}>
+        <Form onSubmit={async f => { await api("POST", "/auth/mfa/disable", Object.fromEntries(f)); setClosing(false); toast("تم الإيقاف."); await reload(); }}>
+          <label>كلمة المرور<input name="password" type="password" className="ltr" required autoComplete="current-password" /></label>
+          {code}<div className="row"><button className="btn danger">إيقاف</button><button type="button" className="btn" onClick={() => setClosing(false)}>إلغاء</button></div>
+        </Form>
+      </Dialog>}
+    </section>
+  );
+}
 
 export default function Page() {
   const router = useRouter();
@@ -42,6 +75,7 @@ export default function Page() {
           </div>
         </Form>
       </section>
+      <TwoStep />
       {admin && <section className="card">
         <div className="card-head"><h2>سجل النشاط</h2></div>
         <Table heads={["الحدث", "التفاصيل", "المستخدم", "الوقت"]} empty="لا يوجد نشاط بعد." rows={(logs ?? []).map((l, i) => ({

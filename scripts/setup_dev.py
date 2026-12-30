@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-RELEASE = "c8d2e4f6a7b8"  # the migration this release ends with
+RELEASE = "e2f4a6b8c0d1"  # the migration this release ends with
 
 
 def set_aside_stray_migrations():

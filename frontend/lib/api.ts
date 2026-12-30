@@ -14,6 +14,9 @@ export const token = {
 const MESSAGES: Record<string, string> = {
   "Invalid credentials": "بيانات الدخول غير صحيحة.",
   "Tenant slug already exists": "كود الشركة مستخدم. اختر كوداً آخر.",
+  "Two-step code required": "اكتب رمز التحقق من تطبيق المصادقة.",
+  "The two-step code is wrong": "رمز التحقق غير صحيح. انتظر الرمز التالي وجرّبه.",
+  "Start the setup again": "ابدأ التفعيل من جديد.",
   "Registration is closed": "التسجيل مغلق حالياً. تواصل معنا لإنشاء حسابك.",
   "Too many requests, please try again later": "محاولات كثيرة. انتظر قليلاً ثم حاول مرة أخرى.",
   "The monthly message limit has been reached": "وصلت إلى حد الرسائل الشهري.",
@@ -24,12 +27,19 @@ const MESSAGES: Record<string, string> = {
   "The AI service is unavailable": "خدمة النموذج متوقفة. تأكد أن Ollama يعمل.",
   "The current password is wrong": "كلمة المرور الحالية غير صحيحة.",
   "A user with this email already exists in this tenant": "يوجد مستخدم بهذا البريد.",
+  "The website address is not valid": "عنوان الموقع غير صحيح. اكتبه هكذا: https://www.example.com",
+  "This website was already added": "هذا الموقع مضاف من قبل.",
+  "At most 3 websites are allowed": "يمكنك إضافة 3 مواقع كحد أقصى.",
+  "The website did not answer": "الموقع لا يستجيب. تأكد من العنوان.",
+  "The host name could not be resolved": "هذا النطاق غير موجود. راجع العنوان.",
+  "The address points to a private network": "هذا العنوان على شبكة داخلية وغير مسموح به.",
+  "No readable text was found. The pages may be built by JavaScript only": "لم نجد نصاً مقروءاً. قد تكون الصفحات مبنية بالجافاسكربت فقط.",
   "The webhook address points to a private network": "هذا العنوان على شبكة داخلية وغير مسموح به.",
   "The webhook URL must start with https://": "يجب أن يبدأ الرابط بـ https://",
   "The webhook host name could not be resolved": "هذا النطاق غير موجود. راجع الرابط.",
 };
 
-function explain(detail: unknown): string {
+export function explain(detail: unknown): string {
   if (Array.isArray(detail)) return "راجع البيانات: " + detail.map(d => `${d.loc.at(-1)}: ${d.msg}`).join("، ");
   if (typeof detail === "string") {
     if (detail.startsWith("This file was already uploaded")) return "هذا الملف مرفوع من قبل.";
@@ -99,7 +109,7 @@ export async function streamChat(body: unknown, on: (e: ChatEvent) => void) {
   }
 }
 
-export type User = { id: number; name: string; email: string; role: "owner" | "admin" | "member"; is_active: boolean };
+export type User = { id: number; name: string; email: string; role: "owner" | "admin" | "member"; is_active: boolean; mfa_enabled: boolean };
 export type Tenant = { name: string; assistant_name: string; welcome_message: string; instructions: string; support_contact: string };
 export type Source = { index: number; filename: string; page: number | null; snippet: string; cited: boolean };
 export type Answer = { conversation_id: number | null; message_id: number | null; answer: string; sources: Source[]; latency_ms: number; cached: boolean };

@@ -39,7 +39,9 @@ def is_arabic(text: str) -> bool:
 
 def no_answer_message(question: str, support_contact: str = "") -> str:
     message = _NO_ANSWER_AR if is_arabic(question) else _NO_ANSWER_EN
-    return f"{message}\n{support_contact}" if support_contact else message
+    # Isolated left-to-right: "0100 123 4567" would otherwise be shown backwards in Arabic.
+    contact = re.sub(r"\+?\d[\d ]{5,}\d", "\u2066\\g<0>\u2069", support_contact)
+    return f"{message}\n{contact}" if contact else message
 
 
 def _plain(text: str) -> str:

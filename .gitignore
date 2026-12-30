@@ -17,4 +17,5 @@ storage/*
 .DS_Store
 
 *.zip
-examples/sync_state.json
+connector/connector.json
+connector/connector.tmp

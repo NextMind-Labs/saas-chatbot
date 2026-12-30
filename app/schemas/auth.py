@@ -19,6 +19,7 @@ class LoginRequest(BaseModel):
     tenant_slug: str = Field(max_length=100)
     email: EmailStr
     password: str = Field(max_length=128)
+    code: str | None = Field(default=None, max_length=10)
 
 
 class ChangePasswordRequest(BaseModel):

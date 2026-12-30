@@ -1,9 +1,7 @@
 """Signed outgoing webhooks. Delivery is at-least-once: receivers de-duplicate by event id."""
 import hashlib
 import hmac
-import ipaddress
 import json
-import socket
 import time
 import uuid
 from urllib.parse import urlsplit
@@ -16,9 +14,10 @@ from app.core.config import settings
 from app.core.security import webhook_secret
 from app.db.session import utcnow
 from app.models import Job, WebhookEndpoint
+from app.services import net
 from app.services.jobs import WEBHOOK
 
-EVENTS = ("document.indexed", "document.failed", "question.unanswered")
+EVENTS = ("document.indexed", "document.failed", "question.unanswered", "lead.created")
 
 
 class WebhookError(Exception):
@@ -26,19 +25,13 @@ class WebhookError(Exception):
 
 
 def _public_address(host: str, port: int) -> str:
-    """Resolve once and return an address that is safe to call (SSRF protection)."""
     try:
-        found = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
-    except OSError as exc:
-        raise WebhookError("The webhook host name could not be resolved") from exc
-    addresses = [info[4][0] for info in found]
-    if not settings.WEBHOOK_ALLOW_PRIVATE_NETWORKS:
-        for address in addresses:
-            ip = ipaddress.ip_address(address.split("%")[0])
-            ip = getattr(ip, "ipv4_mapped", None) or ip
-            if not ip.is_global or ip.is_multicast:
-                raise WebhookError("The webhook address points to a private network")
-    return addresses[0]
+        return net.public_address(host, port)
+    except net.UnsafeAddress as exc:
+        raise WebhookError(
+            str(exc).replace("The host", "The webhook host").replace(
+                "The address", "The webhook address")
+        ) from exc
 
 
 def validate_url(url: str) -> None:

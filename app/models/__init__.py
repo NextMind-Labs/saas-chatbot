@@ -3,7 +3,8 @@ from app.models.user import User
 from app.models.api_key import APIKey
 from app.models.document import Document, DocumentStatus
 from app.models.conversation import Conversation, Message
-from app.models.integration import Widget, WebhookEndpoint
+from app.models.growth import Lead, QAEntry
+from app.models.integration import WebhookEndpoint, WebsiteSource, Widget
 from app.models.system import (
     AnswerCache,
     AuditLog,
@@ -22,7 +23,10 @@ __all__ = [
     "Conversation",
     "Message",
     "Widget",
+    "Lead",
+    "QAEntry",
     "WebhookEndpoint",
+    "WebsiteSource",
     "AnswerCache",
     "AuditLog",
     "Job",

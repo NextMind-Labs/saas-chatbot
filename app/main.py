@@ -9,6 +9,7 @@ from sqlalchemy import inspect
 
 from app.api.routes import (
     ai,
+    answers,
     api_keys,
     auth,
     chat,
@@ -16,6 +17,8 @@ from app.api.routes import (
     health,
     insights,
     integration,
+    leads,
+    sources,
     tenants,
     users,
     webhooks,
@@ -28,7 +31,7 @@ from app.core.site import Site
 from app.db.session import Base, engine
 from app.services import ollama
 
-VERSION = "1.1.0"
+VERSION = "2.0.0"
 WEB = Path(__file__).parent / "web"  # built from frontend/ with `npm run build`
 
 setup_logging()
@@ -85,7 +88,8 @@ app.add_middleware(GatewayMiddleware)
 
 v1 = APIRouter(prefix="/api/v1")
 for module in (health, auth, tenants, users, documents, chat, insights,
-               api_keys, webhooks, integration, ai, widgets):
+               api_keys, webhooks, integration, sources, answers, leads,
+               ai, widgets):
     v1.include_router(module.router)
 v1.include_router(widgets.public_router)
 app.include_router(v1)

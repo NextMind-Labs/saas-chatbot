@@ -4,7 +4,7 @@ import { useState } from "react";
 import { attempt, Confirm, Dialog, Form, Head, Pending, Snippet, Table, Tag, toast, useLoad } from "@/components/ui";
 import { api, when } from "@/lib/api";
 
-type Widget = { id: number; name: string; title: string; public_key: string; allowed_origins: string[]; color: string; show_sources: boolean; is_active: boolean };
+type Widget = { id: number; name: string; title: string; public_key: string; allowed_origins: string[]; color: string; show_sources: boolean; starters: string[]; collect_leads: boolean; is_active: boolean };
 type Key = { id: number; name: string; prefix: string; scopes: string[]; expires_at: string | null; last_used_at: string | null; revoked_at: string | null };
 type Hook = { id: number; url: string; events: string[]; last_status: string | null };
 type Modal =
@@ -13,7 +13,7 @@ type Modal =
   | { kind: "confirm"; title: string; text: string; action: string; path: string };
 
 const SCOPE: Record<string, string> = { chat: "المحادثة", "documents:read": "قراءة الملفات", "documents:write": "إضافة الملفات وحذفها" };
-const EVENT: Record<string, string> = { "document.indexed": "ملف أصبح جاهزاً", "document.failed": "فشل ملف", "question.unanswered": "سؤال بلا إجابة" };
+const EVENT: Record<string, string> = { "document.indexed": "ملف أصبح جاهزاً", "document.failed": "فشل ملف", "question.unanswered": "سؤال بلا إجابة", "lead.created": "طلب تواصل جديد" };
 const isPast = (iso: string | null) => !!iso && Date.parse(iso) < Date.now();
 
 export default function Page() {
@@ -81,7 +81,8 @@ export default function Page() {
           await api(w ? "PUT" : "POST", w ? `/widgets/${w.id}` : "/widgets", {
             name: f.get("name"), title: f.get("title"), color: f.get("color"),
             allowed_origins: String(f.get("origins")).split(/\s+/).filter(Boolean),
-            show_sources: f.has("show_sources"), is_active: f.has("is_active"),
+            starters: String(f.get("starters")).split("\n").map(s => s.trim()).filter(Boolean),
+            show_sources: f.has("show_sources"), collect_leads: f.has("collect_leads"), is_active: f.has("is_active"),
           });
           close(); await reload();
         }}>
@@ -91,7 +92,12 @@ export default function Page() {
             <textarea name="origins" className="ltr" placeholder="https://www.example.com" defaultValue={modal.widget?.allowed_origins.join("\n")} />
             <small>موقع في كل سطر، مثل https://www.example.com. أي موقع آخر سيُرفض.</small>
           </label>
+          <label>أسئلة جاهزة للزائر
+            <textarea name="starters" dir="auto" placeholder={"ما أسعار الشحن؟\nكيف أسترجع منتجاً؟"} defaultValue={modal.widget?.starters.join("\n")} />
+            <small>حتى 4 أسئلة، كل سؤال في سطر. تظهر كأزرار عند فتح المحادثة.</small>
+          </label>
           <label>لون الويدجت<input name="color" type="color" defaultValue={modal.widget?.color ?? "#1e64d6"} /></label>
+          <label className="check"><input type="checkbox" name="collect_leads" defaultChecked={modal.widget?.collect_leads ?? true} />طلب اسم الزائر ورقمه حين لا توجد إجابة</label>
           <label className="check"><input type="checkbox" name="show_sources" defaultChecked={modal.widget?.show_sources} />إظهار أسماء الملفات للعميل كمصدر</label>
           <label className="check"><input type="checkbox" name="is_active" defaultChecked={modal.widget?.is_active ?? true} />يعمل</label>
           <div className="row"><button className="btn primary">حفظ</button><button type="button" className="btn" onClick={close}>إلغاء</button></div>

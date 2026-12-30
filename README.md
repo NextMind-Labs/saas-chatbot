@@ -6,8 +6,11 @@
 
 منصة شات بوت متعددة الشركات. كل شركة بترفع ملفاتها، والمساعد بيرد منها بس ومعاه المصدر. الموديل بيشتغل محلياً على CPU من غير GPU ومن غير Docker، وبيانات العملاء مبتخرجش من السيرفر.
 
+![الصفحة الرئيسية](docs/images/home.webp)
+
 | الدليل | لإيه |
 |---|---|
+| [docs/SYSTEM_REPORT.md](docs/SYSTEM_REPORT.md) | **ابدأ من هنا:** السيستم كله، وإزاي الواجهة والسيرفر والموديل متوصلين |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | النشر على سيرفر، اختيار الموديل، السرعة، النسخ الاحتياطي |
 | [docs/INTEGRATION.md](docs/INTEGRATION.md) | ربط أي شركة: ويدجت، API، مزامنة قاعدة بيانات، Webhooks |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | المعمارية، الأمان، والحدود المعروفة |
@@ -83,6 +86,7 @@ app/
   worker.py     عملية الخلفية
 frontend/       الموقع ولوحة التحكم (Next.js)
 deploy/         سكربت التثبيت، systemd، Nginx، النسخ الاحتياطي
+connector/      ربط قاعدة بيانات الشركة
 examples/       أمثلة ربط جاهزة
 migrations/  scripts/  tests/
 ```

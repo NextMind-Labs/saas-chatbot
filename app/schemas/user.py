@@ -26,6 +26,7 @@ class UserResponse(BaseModel):
     email: EmailStr
     role: str
     is_active: bool
+    mfa_enabled: bool
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)

@@ -34,7 +34,7 @@ say "Application files"
 id saaschat >/dev/null 2>&1 || useradd --system --home-dir "$home" --shell /usr/sbin/nologin saaschat
 mkdir -p "$home/app" "$data/storage" /etc/saas-chatbot
 rsync -a --delete --exclude .git --exclude .env --exclude venv --exclude storage \
-    --exclude __pycache__ --exclude start.bat --exclude start.py --exclude node_modules --exclude .next --exclude frontend/out "$src/" "$home/app/"
+    --exclude __pycache__ --exclude start.bat --exclude start.py --exclude connector.json --exclude node_modules --exclude .next --exclude frontend/out "$src/" "$home/app/"
 chown -R root:root "$home/app"
 chmod -R u=rwX,go=rX "$home/app"
 chown -R saaschat:saaschat "$data"

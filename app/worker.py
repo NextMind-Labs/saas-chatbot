@@ -7,13 +7,13 @@ import threading
 import time
 from datetime import timedelta
 
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 
 from app.core.config import settings
 from app.core.logging import setup_logging
 from app.db.session import SessionLocal, utcnow
-from app.models import AnswerCache, Conversation, Job, JobStatus, RateLimit, WebhookEndpoint
-from app.services import jobs, webhooks
+from app.models import AnswerCache, Conversation, Job, Lead, JobStatus, RateLimit, WebhookEndpoint, WebsiteSource
+from app.services import jobs, webhooks, website
 from app.services.ingestion import RetryableIngestionError, ingest_document, mark_failed
 
 log = logging.getLogger(__name__)
@@ -49,6 +49,8 @@ def run_once() -> bool:
                 ingest_document(db, document_id, lambda: jobs.heartbeat(db, job_id))
             elif job.type == jobs.WEBHOOK:
                 _run_webhook(db, job)
+            elif job.type == jobs.WEBSITE:
+                website.sync(db, document_id, lambda: jobs.heartbeat(db, job_id))
             jobs.finish(db, job_id)
         except (RetryableIngestionError, webhooks.WebhookError) as exc:
             db.rollback()
@@ -64,7 +66,25 @@ def run_once() -> bool:
             jobs.fail(db, job, repr(exc), retry=False)
             if job.type == jobs.INGEST:
                 mark_failed(db, document_id, "Unexpected error while processing the document")
+            elif job.type == jobs.WEBSITE and (source := db.get(WebsiteSource, document_id)):
+                source.status, source.last_error = "failed", "Unexpected error"
+                db.commit()
     return True
+
+
+def schedule_websites() -> None:
+    """Queue every website whose next reading is due."""
+    now = utcnow()
+    with SessionLocal() as db:
+        due = db.scalars(
+            select(WebsiteSource)
+            .where(WebsiteSource.is_active.is_(True), WebsiteSource.next_sync_at <= now)
+            .with_for_update(skip_locked=True)
+        ).all()
+        for source in due:
+            source.next_sync_at = now + timedelta(hours=source.every_hours)
+            jobs.enqueue_once(db, source.tenant_id, jobs.WEBSITE, source.id)
+        db.commit()
 
 
 def cleanup() -> None:
@@ -84,18 +104,22 @@ def cleanup() -> None:
         )
         if settings.CONVERSATION_RETENTION_DAYS > 0:
             limit = now - timedelta(days=settings.CONVERSATION_RETENTION_DAYS)
+            db.execute(delete(Lead).where(Lead.is_done.is_(True), Lead.created_at < limit))
             db.execute(delete(Conversation).where(Conversation.updated_at < limit))
         db.commit()
 
 
 def run_forever(stop: threading.Event) -> None:
     log.info("Worker started")
-    last_cleanup = 0.0
+    last_cleanup = last_schedule = 0.0
     while not stop.is_set():
         try:
             if time.monotonic() - last_cleanup > _CLEANUP_EVERY or not last_cleanup:
                 cleanup()
                 last_cleanup = time.monotonic()
+            if time.monotonic() - last_schedule > 60 or not last_schedule:
+                schedule_websites()
+                last_schedule = time.monotonic()
             if not run_once():
                 stop.wait(settings.WORKER_POLL_SECONDS)
         except Exception:  # e.g. the database restarted: keep the worker alive

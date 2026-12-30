@@ -70,6 +70,11 @@ class User(Base):
         nullable=False,
     )
 
+    # Two-step login. The code secret itself is derived, never stored (app/core/totp.py).
+    mfa_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    mfa_salt: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    mfa_last_step: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
