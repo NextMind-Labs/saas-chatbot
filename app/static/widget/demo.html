@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chatbot widget demo</title>
+<style>
+  body{font-family:system-ui,Segoe UI,Tahoma,Arial,sans-serif;max-width:760px;margin:40px auto;padding:0 16px;color:#0f172a;line-height:1.5}
+  h1{font-size:22px} label{display:block;margin:14px 0 4px;font-weight:600;font-size:14px}
+  input,select{width:100%;padding:9px 11px;border:1px solid #cbd5e1;border-radius:8px;font-size:15px}
+  .row{display:flex;gap:12px}.row>div{flex:1}
+  button{margin-top:16px;padding:10px 18px;border:0;border-radius:8px;background:#2563eb;color:#fff;font-size:15px;cursor:pointer}
+  pre{background:#0f172a;color:#e2e8f0;padding:14px;border-radius:10px;overflow:auto;font-size:13px}
+  .hint{color:#64748b;font-size:13px}
+</style>
+</head>
+<body>
+<h1>Chatbot widget demo</h1>
+<p class="hint">Paste an API key (create one with <code>POST /api/v1/api-keys</code>), load the widget, and chat
+with the documents of that company. The bubble appears at the bottom corner of this page.</p>
+
+<label for="key">API key</label>
+<input id="key" placeholder="sk_live_xxxxxxxxxxxx.yyyyyyyyyyyyyyyyyyyy" autocomplete="off">
+<div class="row">
+  <div><label for="title">Title</label><input id="title" value="Support"></div>
+  <div><label for="lang">Language</label>
+    <select id="lang"><option value="en">English</option><option value="ar">العربية</option></select></div>
+  <div><label for="color">Color</label><input id="color" value="#2563eb"></div>
+</div>
+<button id="load">Load widget</button>
+
+<h2 style="font-size:17px;margin-top:30px">Embed code for your customer's website</h2>
+<pre id="snippet">Load the widget to generate the snippet.</pre>
+
+<script src="/widget/chatbot-widget.js"></script>
+<script>
+  var $ = function (id) { return document.getElementById(id); };
+  $("load").addEventListener("click", function () {
+    var opts = { apiKey: $("key").value.trim(), title: $("title").value, lang: $("lang").value,
+                 primaryColor: $("color").value, open: true };
+    if (!opts.apiKey) { alert("Paste an API key first"); return; }
+    ChatbotWidget.init(opts);
+    $("snippet").textContent =
+      '<script src="' + location.origin + '/widget/chatbot-widget.js"\n' +
+      '        data-api-key="' + opts.apiKey + '"\n' +
+      '        data-title="' + opts.title + '"\n' +
+      '        data-lang="' + opts.lang + '"\n' +
+      '        data-primary-color="' + opts.primaryColor + '"><\/script>';
+  });
+</script>
+</body>
+</html>

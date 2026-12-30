@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict
 
 class DocumentResponse(BaseModel):
     id: int
+    external_id: str | None
     original_filename: str
     extension: str
     content_type: str

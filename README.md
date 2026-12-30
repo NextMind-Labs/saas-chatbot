@@ -1,326 +1,90 @@
+<img src="docs/brand/saedni-logo-ar-on-light.svg" height="64" alt="ساعدني">
 
-# SaaS RAG Chatbot
+# ساعدني (Saedni)
 
-A multi-tenant AI-powered chatbot platform that allows businesses to upload their knowledge sources (PDF, DOCX, TXT) and build intelligent chatbots that answer questions based on their own data using Retrieval-Augmented Generation (RAG).
+من تطوير [NextMind.ai](https://nextmindai.net).
 
-## Features
+منصة شات بوت متعددة الشركات. كل شركة بترفع ملفاتها، والمساعد بيرد منها بس ومعاه المصدر. الموديل بيشتغل محلياً على CPU من غير GPU ومن غير Docker، وبيانات العملاء مبتخرجش من السيرفر.
 
-- **Multi-Tenant Architecture:** Isolated data and knowledge bases for each customer.
-- **Document Upload:** Support for PDF, DOCX, and TXT files.
-- **RAG Pipeline:** Document extraction, chunking, embedding, and retrieval.
-- **Local LLM:** Run language models locally using Ollama or llama.cpp.
-- **Vector Search:** Semantic search using Qdrant.
-- **REST API:** Integrate chatbots with websites and external applications.
-- **Authentication:** API key-based authentication and tenant isolation.
-- **Background Processing:** Asynchronous document ingestion and processing.
-- **CPU-Only Deployment:** Designed to run without a GPU.
-- **No Docker Required:** Native Linux deployment.
-
-## Technology Stack
-
-| Component | Technology |
+| الدليل | لإيه |
 |---|---|
-| Backend | Python, FastAPI |
-| Database | PostgreSQL |
-| Vector Database | Qdrant |
-| Cache / Queue | Redis |
-| LLM Runtime | Ollama / llama.cpp |
-| Embeddings | BGE-M3 or a multilingual embedding model |
-| ORM | SQLAlchemy |
-| Migrations | Alembic |
-| API Documentation | Swagger / OpenAPI |
-| Deployment | Linux, Nginx, systemd |
+| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | النشر على سيرفر، اختيار الموديل، السرعة، النسخ الاحتياطي |
+| [docs/INTEGRATION.md](docs/INTEGRATION.md) | ربط أي شركة: ويدجت، API، مزامنة قاعدة بيانات، Webhooks |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | المعمارية، الأمان، والحدود المعروفة |
+| [docs/CHANGES.md](docs/CHANGES.md) | كل اللي اتغير في الإصدار 1.0 |
 
-## Project Structure
+## التشغيل على جهازك (Windows)
 
-```text
-saas-rag-chatbot/
-│
-├── app/
-│   ├── api/
-│   │   ├── routes/
-│   │   └── dependencies.py
-│   │
-│   ├── ai/
-│   │   ├── llm.py
-│   │   └── embeddings.py
-│   │
-│   ├── core/
-│   │   ├── config.py
-│   │   ├── security.py
-│   │   └── database.py
-│   │
-│   ├── rag/
-│   │   ├── ingestion.py
-│   │   ├── chunking.py
-│   │   ├── retrieval.py
-│   │   └── pipeline.py
-│   │
-│   ├── prompts/
-│   │   └── system_prompt.txt
-│   │
-│   ├── models/
-│   ├── schemas/
-│   ├── services/
-│   └── repositories/
-│
-├── migrations/
-├── tests/
-├── scripts/
-├── storage/
-│
-├── .env.example
-├── .gitignore
-├── main.py
-├── requirements.txt
-└── README.md
+ثبّت Python (3.12 الأفضل) و[Ollama](https://ollama.com/download)، وبعدها **دبل كليك على `start.bat`**، أو:
+
+```bat
+python start.py
 ```
 
-## Requirements
+بيجهّز المكتبات وملف `.env` وقاعدة البيانات، يشغّل Ollama، ينزّل الموديل الناقص، ويفتح المتصفح. لو حصلت مشكلة بيكتب سببها وحلها، وكل التفاصيل في `storage\server.log`.
 
-- Python 3.11+
-- PostgreSQL
-- Qdrant
-- Redis
-- Ollama or llama.cpp
-- Linux server recommended
-- 32GB RAM recommended for the initial CPU-only deployment
+لتغيير الموديل عدّل `LLM_MODEL` في `.env` وشغّله تاني.
 
-## Installation
+<details><summary>التشغيل اليدوي</summary>
 
-### 1. Clone the Repository
-
-```bash
-git clone <YOUR_REPOSITORY_URL>
-cd saas-rag-chatbot
-```
-
-### 2. Create Virtual Environment
-
-```bash
+```bat
+ollama pull qwen2.5:3b
+ollama pull bge-m3
 python -m venv venv
-```
-
-Activate it:
-
-Linux / macOS:
-
-```bash
-source venv/bin/activate
-```
-
-Windows:
-
-```bash
 venv\Scripts\activate
+pip install -r requirements-dev.txt
+python scripts\setup_dev.py
+python -m uvicorn app.main:app
 ```
 
-### 3. Install Dependencies
+</details>
 
-```bash
-pip install -r requirements.txt
+افتح <http://localhost:8000>، اعمل حساب لشركتك، ارفع ملف، واسأل. على Linux أو macOS الفرق الوحيد هو `source venv/bin/activate`.
+
+`setup_dev.py` بيعمل ملف `.env` بمفتاح عشوائي ويستخدم SQLite، فمش محتاج PostgreSQL للتجربة. لو عندك PostgreSQL استخدم `--postgres`. لو عندك `.env` قديم مش بيلمسه؛ راجع [CHANGES](docs/CHANGES.md#الترقية-من-النسخة-القديمة).
+
+## الاختبار
+
+```bat
+python -m pytest                    :: الاختبارات الآلية، من غير Ollama
+python scripts\smoke_test.py        :: دورة كاملة على السيرفر وهو شغال
+python scripts\benchmark.py         :: سرعة الموديل على جهازك
+python scripts\fake_ollama.py       :: بديل لـ Ollama لتجربة الواجهة من غير موديل
 ```
 
-### 4. Configure Environment Variables
+## الموقع (Next.js)
 
-Create your environment file:
+الموقع ولوحة التحكم في `frontend/`، والنسخة المبنية جاهزة في `app/web` وبيقدمها FastAPI. يعني **التشغيل مش محتاج Node**، ومحتاجه بس لو هتعدّل التصميم أو الكلام:
 
-```bash
-cp .env.example .env
+```bat
+cd frontend
+npm install
+npm run dev        :: http://localhost:3000 والسيرفر شغال على 8000
+npm run build      :: يبني ويحدّث app/web
 ```
 
-Example configuration:
+| عايز تغيّر | الملف |
+|---|---|
+| الاسم ورقم الواتساب والإيميل | `frontend/lib/site.ts` |
+| كلام الصفحة الرئيسية (عربي وإنجليزي) | `frontend/lib/landing.ts` |
+| الألوان والخطوط | أول `frontend/app/globals.css` |
+| اللوجو | `frontend/components/logo.tsx` وملفاته في `docs/brand` |
 
-```env
-APP_NAME=SaaS RAG Chatbot
-APP_ENV=development
-DEBUG=True
-
-DATABASE_URL=postgresql+psycopg://user:password@localhost:5432/rag_db
-
-QDRANT_URL=http://localhost:6333
-REDIS_URL=redis://localhost:6379/0
-
-LLM_PROVIDER=ollama
-LLM_BASE_URL=http://localhost:11434
-LLM_MODEL=qwen3:8b
-
-EMBEDDING_MODEL=BAAI/bge-m3
-
-SECRET_KEY=change_this_secret
-API_KEY_PREFIX=sk_
-
-STORAGE_PATH=./storage
-```
-
-Replace all example credentials with your actual configuration.
-
-### 5. Start Required Services
-
-Ensure PostgreSQL, Qdrant, Redis, and your selected LLM runtime are installed and running.
-
-Start Ollama model:
-
-```bash
-ollama pull qwen3:8b
-```
-
-Start the model service if it is not already running:
-
-```bash
-ollama serve
-```
-
-### 6. Run Database Migrations
-
-```bash
-alembic upgrade head
-```
-
-### 7. Start the API Server
-
-```bash
-uvicorn main:app --reload
-```
-
-The API will be available at:
+## الهيكل
 
 ```text
-http://localhost:8000
+app/
+  api/          المسارات: بتتأكد من الصلاحية وتنادي الخدمات
+  core/         الإعدادات، التشفير، حدود الاستخدام، حماية الطلبات
+  services/     منطق الشغل: المحادثة، الفهرسة، الطابور، Webhooks، Ollama
+  models/       جداول قاعدة البيانات
+  schemas/      شكل الطلبات والردود
+  web/          الموقع المبني. متعدّلوش بإيدك، عدّل frontend/
+  worker.py     عملية الخلفية
+frontend/       الموقع ولوحة التحكم (Next.js)
+deploy/         سكربت التثبيت، systemd، Nginx، النسخ الاحتياطي
+examples/       أمثلة ربط جاهزة
+migrations/  scripts/  tests/
 ```
 
-Swagger documentation:
-
-```text
-http://localhost:8000/docs
-```
-
-## Main API Endpoints
-
-| Method | Endpoint | Description |
-|---|---|---|
-| POST | `/api/v1/auth/login` | Authenticate user |
-| POST | `/api/v1/tenants` | Create tenant |
-| GET | `/api/v1/tenants/me` | Get tenant information |
-| POST | `/api/v1/knowledge-bases` | Create knowledge base |
-| POST | `/api/v1/documents/upload` | Upload document |
-| GET | `/api/v1/documents` | List documents |
-| GET | `/api/v1/jobs/{job_id}` | Check ingestion status |
-| POST | `/api/v1/chat` | Ask questions |
-| GET | `/api/v1/health` | Health check |
-
-*Endpoint availability depends on implementation progress.*
-
-## RAG Workflow
-
-```text
-Customer Uploads Document
-          |
-          v
-   Document Extraction
-          |
-          v
-     Text Chunking
-          |
-          v
-    Generate Embeddings
-          |
-          v
-    Store in Qdrant
-          |
-          v
-      User Question
-          |
-          v
-   Generate Query Embedding
-          |
-          v
-    Retrieve Relevant Chunks
-          |
-          v
-   Build Context + Prompt
-          |
-          v
-       Local LLM
-          |
-          v
-   Generate Answer + Sources
-```
-
-## Multi-Tenancy and Security
-
-The system is designed to support multiple customers on the same infrastructure.
-
-Important security principles:
-
-- Every customer must have a unique `tenant_id`.
-- Every knowledge base and document must belong to a tenant.
-- All database queries must enforce tenant isolation.
-- Qdrant searches must apply mandatory tenant filters.
-- API keys must be securely hashed and stored.
-- Never expose privileged API keys in frontend applications.
-- Validate uploaded files and enforce size limits.
-- Apply rate limiting to public API endpoints.
-
-## Testing
-
-Run the test suite:
-
-```bash
-pytest
-```
-
-Run tests with coverage:
-
-```bash
-pytest --cov=app tests/
-```
-
-## Deployment
-
-Production deployment is designed for a Linux server without Docker.
-
-Recommended components:
-
-- **Nginx:** Reverse proxy and HTTPS termination.
-- **Gunicorn/Uvicorn:** Application server.
-- **systemd:** Manage application and worker processes.
-- **PostgreSQL:** Persistent relational data.
-- **Qdrant:** Vector storage.
-- **Redis:** Background job queue.
-- **Ollama:** Local LLM inference.
-
-Before production deployment:
-
-1. Configure production environment variables.
-2. Disable debug mode.
-3. Configure HTTPS.
-4. Set up database backups.
-5. Configure logs and monitoring.
-6. Test tenant isolation.
-7. Benchmark CPU and RAM usage under concurrent requests.
-
-## Development Roadmap
-
-- [ ] Phase 1: Project setup and configuration
-- [ ] Phase 2: Authentication and tenant management
-- [ ] Phase 3: Document upload and management
-- [ ] Phase 4: RAG ingestion pipeline
-- [ ] Phase 5: Local LLM integration
-- [ ] Phase 6: Chat API and retrieval
-- [ ] Phase 7: Background processing
-- [ ] Phase 8: Customer integration
-- [ ] Phase 9: Security and testing
-- [ ] Phase 10: Production deployment
-
-## License
-
-All rights reserved.
-
-Commercial usage and distribution require authorization from the project owner.
-
-## Author
-
-**SaaS RAG Chatbot Project**
-
-Built with Python, FastAPI, and Local AI.
+All rights reserved. Commercial use and distribution require authorization from the project owner.

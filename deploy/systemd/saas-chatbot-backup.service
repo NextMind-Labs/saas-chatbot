@@ -1,0 +1,6 @@
+[Unit]
+Description=SaaS Chatbot backup
+
+[Service]
+Type=oneshot
+ExecStart=/opt/saas-chatbot/app/deploy/backup.sh

@@ -2,6 +2,7 @@
 from datetime import datetime, timezone
 
 from sqlalchemy import (
+    JSON,
     String,
     DateTime,
     ForeignKey,
@@ -54,6 +55,19 @@ class APIKey(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
+    )
+
+    # chat | documents:read | documents:write
+    scopes: Mapped[list] = mapped_column(JSON, nullable=False, default=lambda: ["chat"])
+
+    expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    last_used_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
     )
 
     revoked_at: Mapped[datetime | None] = mapped_column(

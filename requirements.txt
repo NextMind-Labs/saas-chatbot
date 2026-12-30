@@ -1,15 +1,26 @@
-fastapi
-uvicorn[standard]
-sqlalchemy
-psycopg2-binary
-alembic
-pydantic-settings
-python-dotenv
-PyJWT>=2.10,<3
-pwdlib[argon2]
-email-validator
-python-multipart
-httpx
-pypdf
-python-docx
-pytest
+# Exact versions, tested together. The second set is for Python 3.10, which newer
+# releases of these packages no longer support. Python 3.12+ is recommended.
+alembic==1.20.1
+email-validator==2.4.0
+httpx==0.29.0
+openpyxl==3.1.5
+psycopg2-binary==2.9.13
+PyJWT==2.15.1
+pypdf==7.4.2
+python-docx==1.2.0
+
+fastapi==0.170.6; python_version >= "3.11"
+numpy==2.4.6; python_version >= "3.11"
+pwdlib[argon2]==0.4.2; python_version >= "3.11"
+pydantic-settings==2.16.4; python_version >= "3.11"
+python-multipart==0.0.37; python_version >= "3.11"
+SQLAlchemy==2.1.10; python_version >= "3.11"
+uvicorn==0.58.0; python_version >= "3.11"
+
+fastapi==0.162.5; python_version < "3.11"
+numpy==2.2.6; python_version < "3.11"
+pwdlib[argon2]==0.3.1; python_version < "3.11"
+pydantic-settings==2.15.0; python_version < "3.11"
+python-multipart==0.0.32; python_version < "3.11"
+SQLAlchemy==2.0.59; python_version < "3.11"
+uvicorn==0.54.0; python_version < "3.11"

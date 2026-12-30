@@ -1,6 +1,13 @@
-"""Text extraction from PDF / DOCX / TXT. Heavy libraries are imported lazily."""
+"""Text extraction. Heavy libraries are imported lazily.
+
+Run as a module it is the sandboxed child process used by the worker:
+    python -m app.services.extraction <path> <extension> <max_pages> <max_rows>"""
 import codecs
+import csv
+import io
+import json
 import logging
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -32,16 +39,77 @@ def _extract_txt(path: Path) -> list[PageText]:
     return [PageText(page=None, text=decode_text(path.read_bytes()))]
 
 
-def _extract_pdf(path: Path) -> list[PageText]:
+def _table_text(rows, max_rows: int, title: str = "") -> str:
+    """One line per row as 'header: value', so every row still makes sense on its own."""
+    lines: list[str] = []
+    header: list[str] | None = None
+    for row in rows:
+        cells = ["" if c is None else str(c).strip() for c in row]
+        if not any(cells):
+            continue
+        if header is None:
+            header = cells
+            continue
+        if len(lines) >= max_rows:
+            raise ExtractionError(f"The table has more than {max_rows} rows")
+        pairs = [
+            f"{header[i]}: {cell}" if i < len(header) and header[i] else cell
+            for i, cell in enumerate(cells)
+            if cell
+        ]
+        lines.append(" | ".join(pairs))
+    if header and not lines:
+        lines.append(" | ".join(c for c in header if c))
+    if title and lines:
+        lines.insert(0, title)
+    return "\n\n".join(lines)
+
+
+def _extract_csv(path: Path, max_rows: int) -> list[PageText]:
+    text = decode_text(path.read_bytes())
+    try:
+        dialect = csv.Sniffer().sniff(text[:4096], delimiters=",;\t|")
+    except csv.Error:
+        dialect = csv.excel
+    try:
+        return [PageText(None, _table_text(csv.reader(io.StringIO(text), dialect), max_rows))]
+    except csv.Error as exc:
+        raise ExtractionError("Could not read the CSV file") from exc
+
+
+def _extract_xlsx(path: Path, max_rows: int) -> list[PageText]:
+    from openpyxl import load_workbook
+
+    try:
+        book = load_workbook(str(path), read_only=True, data_only=True)
+        try:
+            return [
+                PageText(None, _table_text(ws.iter_rows(values_only=True), max_rows, ws.title))
+                for ws in book.worksheets
+            ]
+        finally:
+            book.close()
+    except ExtractionError:
+        raise
+    except Exception as exc:
+        log.warning("XLSX extraction failed for %s: %s", path.name, exc)
+        raise ExtractionError("Could not read the XLSX file (it may be corrupted)") from exc
+
+
+def _extract_pdf(path: Path, max_pages: int) -> list[PageText]:
     from pypdf import PdfReader
 
     try:
         reader = PdfReader(str(path))
         if reader.is_encrypted:
             try:
-                reader.decrypt("")
+                opened = reader.decrypt("")
             except Exception:
+                opened = 0
+            if not opened:  # decrypt() reports a wrong password by returning 0
                 raise ExtractionError("PDF is password protected")
+        if len(reader.pages) > max_pages:
+            raise ExtractionError(f"The PDF has more than {max_pages} pages")
         pages = []
         for number, page in enumerate(reader.pages, start=1):
             pages.append(PageText(page=number, text=page.extract_text() or ""))
@@ -77,12 +145,18 @@ def _extract_docx(path: Path) -> list[PageText]:
         raise ExtractionError("Could not read the DOCX file (it may be corrupted)") from exc
 
 
-def extract_text(path: Path, extension: str) -> list[PageText]:
+def extract_text(
+    path: Path, extension: str, max_pages: int = 1000, max_rows: int = 20000
+) -> list[PageText]:
     extension = extension.lower().lstrip(".")
-    if extension == "txt":
+    if extension in ("txt", "md"):
         pages = _extract_txt(path)
     elif extension == "pdf":
-        pages = _extract_pdf(path)
+        pages = _extract_pdf(path, max_pages)
+    elif extension == "csv":
+        pages = _extract_csv(path, max_rows)
+    elif extension == "xlsx":
+        pages = _extract_xlsx(path, max_rows)
     elif extension == "docx":
         pages = _extract_docx(path)
     else:
@@ -94,3 +168,16 @@ def extract_text(path: Path, extension: str) -> list[PageText]:
             "which is not supported yet)"
         )
     return pages
+
+
+def _main(argv: list[str]) -> None:
+    try:
+        pages = extract_text(Path(argv[0]), argv[1], int(argv[2]), int(argv[3]))
+        result = {"pages": [(p.page, p.text) for p in pages]}
+    except ExtractionError as exc:
+        result = {"error": str(exc)}
+    sys.stdout.write(json.dumps(result))  # ASCII-only, safe on any console encoding
+
+
+if __name__ == "__main__":
+    _main(sys.argv[1:])

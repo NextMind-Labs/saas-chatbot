@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import JSON, DateTime, ForeignKey, Index, String, Text
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.session import Base
@@ -22,10 +22,14 @@ class Conversation(Base):
     tenant_id: Mapped[int] = mapped_column(
         ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False
     )
-    # nullable: Day 8 API-key (widget) conversations have no user
+    # NULL for conversations that came through the API or a website widget
     user_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
+
+    channel: Mapped[str] = mapped_column(String(20), default="dashboard", nullable=False)
+    # Widget session id, or the caller's own user id for API conversations
+    external_user_id: Mapped[str | None] = mapped_column(String(120), nullable=True, index=True)
 
     title: Mapped[str] = mapped_column(String(200), nullable=False)
 
@@ -44,6 +48,7 @@ class Conversation(Base):
 
 class Message(Base):
     __tablename__ = "messages"
+    __table_args__ = (Index("ix_messages_tenant_created", "tenant_id", "created_at"),)
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
 
@@ -59,6 +64,10 @@ class Message(Base):
     role: Mapped[str] = mapped_column(String(20), nullable=False)  # user | assistant
     content: Mapped[str] = mapped_column(Text, nullable=False)
     sources: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    # False => the documents had no answer (feeds the 'unanswered questions' report)
+    grounded: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    feedback: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 1 | -1
+    latency_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
     model: Mapped[str | None] = mapped_column(String(100), nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)

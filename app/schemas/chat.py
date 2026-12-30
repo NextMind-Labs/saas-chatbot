@@ -1,21 +1,19 @@
 from datetime import datetime
+from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+
+
+Question = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)
+]
 
 
 class ChatRequest(BaseModel):
-    question: str = Field(min_length=1, max_length=2000)
+    question: Question
     conversation_id: int | None = None
     top_k: int | None = Field(default=None, ge=1, le=10)
     document_ids: list[int] | None = Field(default=None, max_length=50)
-
-    @field_validator("question")
-    @classmethod
-    def _strip_question(cls, value: str) -> str:
-        value = value.strip()
-        if not value:
-            raise ValueError("question must not be blank")
-        return value
 
 
 class SourceItem(BaseModel):
@@ -29,17 +27,21 @@ class SourceItem(BaseModel):
 
 
 class ChatResponse(BaseModel):
-    conversation_id: int
-    message_id: int
+    conversation_id: int | None
+    message_id: int | None
     answer: str
     sources: list[SourceItem]
     grounded: bool
     model: str | None
+    cached: bool = False
+    latency_ms: int | None = None
 
 
 class ConversationResponse(BaseModel):
     id: int
     title: str
+    channel: str
+    external_user_id: str | None
     created_at: datetime
     updated_at: datetime
 
@@ -51,6 +53,9 @@ class MessageResponse(BaseModel):
     role: str
     content: str
     sources: list[SourceItem] | None
+    grounded: bool | None
+    feedback: int | None
+    latency_ms: int | None
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)

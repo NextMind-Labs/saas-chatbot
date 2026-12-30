@@ -1,14 +1,22 @@
-
 from datetime import datetime
+from typing import Literal
 
-from pydantic import BaseModel, EmailStr, Field, ConfigDict
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
+
+from app.schemas.auth import PASSWORD
 
 
 class UserCreate(BaseModel):
     name: str = Field(min_length=2, max_length=150)
     email: EmailStr
-    password: str = Field(min_length=8, max_length=128)
-    role: str = "member"
+    password: str = PASSWORD
+    role: Literal["admin", "member"] = "member"
+
+
+class UserUpdate(BaseModel):
+    role: Literal["admin", "member"] | None = None
+    is_active: bool | None = None
+    new_password: str | None = Field(default=None, min_length=10, max_length=128)
 
 
 class UserResponse(BaseModel):

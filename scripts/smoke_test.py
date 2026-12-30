@@ -1,4 +1,4 @@
-"""End-to-end check against a RUNNING server (real Postgres + Qdrant + Ollama).
+"""End-to-end check against a RUNNING server (API + worker + Ollama).
 
     python scripts/smoke_test.py
     python scripts/smoke_test.py --base http://127.0.0.1:8000 --file path/to/doc.pdf
@@ -32,8 +32,8 @@ def main():
     api = args.base.rstrip("/") + "/api/v1"
     c = httpx.Client(timeout=600)
 
-    r = c.get(f"{api}/health/db")
-    if not check("Server + PostgreSQL", r.status_code == 200, r.text[:120]):
+    r = c.get(f"{api}/health")
+    if not check("Server", r.status_code == 200, r.text[:120]):
         sys.exit(1)
 
     slug = "smoke-" + uuid.uuid4().hex[:6]
@@ -49,14 +49,9 @@ def main():
 
     r = c.get(f"{api}/ai/health", headers=h)
     ai = r.json()
-    check("Ollama reachable", ai["ollama"]["reachable"], ai["ollama"].get("error") or "")
-    check(f"LLM model installed ({ai['ollama']['llm_model']['name']})",
-          ai["ollama"]["llm_model"]["installed"],
-          "run: ollama pull " + ai["ollama"]["llm_model"]["name"])
-    check(f"Embedding model installed ({ai['ollama']['embedding_model']['name']})",
-          ai["ollama"]["embedding_model"]["installed"],
-          "run: ollama pull " + ai["ollama"]["embedding_model"]["name"])
-    check(f"Qdrant ({ai['qdrant']['mode']} mode)", ai["qdrant"]["reachable"], ai["qdrant"].get("error") or "")
+    for part in ("llm_model", "embedding_model"):
+        check(f"Model installed ({ai[part]['name']})", ai[part]["installed"],
+              "" if ai[part]["installed"] else "run: ollama pull " + ai[part]["name"])
     if not ai["ready"]:
         print("\nAI stack is not ready - fix the items above, then re-run.")
         sys.exit(1)
@@ -72,6 +67,9 @@ def main():
     with path.open("rb") as f:
         r = c.post(f"{api}/documents?process=true", headers=h, files={"file": (path.name, f)})
     doc = r.json()
+    while doc.get("status") in ("queued", "processing") and time.time() - t0 < 600:
+        time.sleep(2)
+        doc = c.get(f"{api}/documents/{doc['id']}", headers=h).json()
     check(f"Upload + index '{path.name}'", r.status_code == 201 and doc.get("status") == "indexed",
           f"status={doc.get('status')} chunks={doc.get('chunk_count')} err={doc.get('error_message')} "
           f"({time.time() - t0:.1f}s)")

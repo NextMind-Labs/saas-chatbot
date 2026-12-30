@@ -1,0 +1,29 @@
+[Unit]
+Description=SaaS Chatbot worker (indexing and webhooks)
+After=network-online.target postgresql.service ollama.service
+Wants=network-online.target
+
+[Service]
+User=saaschat
+Group=saaschat
+WorkingDirectory=/opt/saas-chatbot/app
+EnvironmentFile=/etc/saas-chatbot/app.env
+ExecStart=/opt/saas-chatbot/venv/bin/python -m app.worker
+Restart=always
+RestartSec=3
+MemoryMax=2G
+Nice=10
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/saas-chatbot
+
+[Install]
+WantedBy=multi-user.target

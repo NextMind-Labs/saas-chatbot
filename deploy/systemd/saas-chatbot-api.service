@@ -1,0 +1,30 @@
+[Unit]
+Description=SaaS Chatbot API
+After=network-online.target postgresql.service ollama.service
+Wants=network-online.target
+
+[Service]
+User=saaschat
+Group=saaschat
+WorkingDirectory=/opt/saas-chatbot/app
+EnvironmentFile=/etc/saas-chatbot/app.env
+# One process on purpose: it waits on Ollama rather than computing, and the queue that
+# protects the CPU lives inside the process.
+ExecStart=/opt/saas-chatbot/venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --proxy-headers --forwarded-allow-ips 127.0.0.1 --no-access-log --no-server-header --timeout-graceful-shutdown 30
+Restart=always
+RestartSec=3
+MemoryMax=1500M
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/saas-chatbot
+
+[Install]
+WantedBy=multi-user.target

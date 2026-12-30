@@ -20,11 +20,12 @@ def _now() -> datetime:
 
 class DocumentStatus:
     UPLOADED = "uploaded"
+    QUEUED = "queued"
     PROCESSING = "processing"
     INDEXED = "indexed"
     FAILED = "failed"
 
-    ALL = (UPLOADED, PROCESSING, INDEXED, FAILED)
+    ALL = (UPLOADED, QUEUED, PROCESSING, INDEXED, FAILED)
 
 
 class Document(Base):
@@ -32,6 +33,7 @@ class Document(Base):
 
     __table_args__ = (
         UniqueConstraint("tenant_id", "sha256", name="uq_documents_tenant_sha256"),
+        UniqueConstraint("tenant_id", "external_id", name="uq_documents_tenant_external"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
@@ -46,6 +48,9 @@ class Document(Base):
         ForeignKey("users.id", ondelete="SET NULL"),
         nullable=True,
     )
+
+    # The record's id in the customer's own system, for API-synced content.
+    external_id: Mapped[str | None] = mapped_column(String(200), nullable=True)
 
     original_filename: Mapped[str] = mapped_column(String(255), nullable=False)
     # relative to STORAGE_PATH, e.g. tenants/3/documents/<uuid>.pdf

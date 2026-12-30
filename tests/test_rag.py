@@ -1,5 +1,5 @@
 from app.services import vector_store
-from tests.conftest import CALLS, fake_embed, make_tenant, upload
+from tests.conftest import CALLS, drain, fake_embed, make_tenant, upload
 
 
 def ask(client, headers, question, **extra):
@@ -14,7 +14,10 @@ def test_ingestion_indexes_document(client, tenant_a):
 
 def test_reprocess_is_idempotent(client, tenant_a):
     doc = upload(client, tenant_a, process=True).json()
-    again = client.post(f"/api/v1/documents/{doc['id']}/process", headers=tenant_a).json()
+    queued = client.post(f"/api/v1/documents/{doc['id']}/process", headers=tenant_a)
+    assert queued.status_code == 202 and queued.json()["status"] == "queued"
+    drain()
+    again = client.get(f"/api/v1/documents/{doc['id']}", headers=tenant_a).json()
     assert again["status"] == "indexed" and again["chunk_count"] == doc["chunk_count"]
     assert vector_store.health()["points"] == doc["chunk_count"]
 
@@ -99,7 +102,7 @@ def test_chat_validation(client, tenant_a):
     assert client.post("/api/v1/chat", json={"question": "hi"}).status_code == 401
 
 
-def test_ollama_down_returns_503_and_marks_document_failed(client, tenant_a, monkeypatch):
+def test_ollama_down_returns_503_and_retries_the_document(client, tenant_a, monkeypatch):
     from app.services import ollama
 
     def boom(texts):
@@ -108,5 +111,7 @@ def test_ollama_down_returns_503_and_marks_document_failed(client, tenant_a, mon
     monkeypatch.setattr(ollama, "embed_texts", boom)
 
     doc = upload(client, tenant_a, process=True).json()
-    assert doc["status"] == "failed" and "Ollama" in doc["error_message"]
-    assert ask(client, tenant_a, "anything").status_code == 503
+    assert doc["status"] == "queued" and "Ollama" in doc["error_message"]  # will retry
+    r = ask(client, tenant_a, "anything")
+    assert r.status_code == 503
+    assert "Ollama" not in r.text   # internals are logged, never sent to users

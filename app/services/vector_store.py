@@ -21,6 +21,11 @@ from pathlib import Path
 from app.core.config import settings
 from app.services.chunking import Chunk
 
+try:
+    import numpy
+except ImportError:  # optional: e.g. blocked native DLLs on a locked-down Windows PC
+    numpy = None
+
 log = logging.getLogger(__name__)
 
 _NAMESPACE = uuid.UUID("6f1c2d8e-3b0a-4c55-9a77-1d2e3f405162")
@@ -54,6 +59,26 @@ def _dim_error(stored: int, wanted: int) -> VectorStoreError:
     )
 
 
+def _top_matches(query: list[float], rows, top_k: int) -> list[tuple[float, int]]:
+    """Exact cosine search over unit vectors. NumPy makes it ~100x faster when present."""
+    if not rows:
+        return []
+    size = len(query) * 4
+    for _, blob in rows:
+        if len(blob) != size:
+            raise _dim_error(len(blob) // 4, len(query))
+    if numpy is not None:
+        matrix = numpy.frombuffer(b"".join(blob for _, blob in rows), dtype=numpy.float32)
+        scores = matrix.reshape(len(rows), len(query)) @ numpy.asarray(query, numpy.float32)
+        return [(float(scores[i]), rows[i][0]) for i in numpy.argsort(-scores)[:top_k]]
+    scored = []
+    for row_id, blob in rows:
+        stored = array.array("f")
+        stored.frombytes(blob)
+        scored.append((sum(map(operator.mul, query, stored)), row_id))
+    return heapq.nlargest(top_k, scored)
+
+
 # --------------------------------------------------------------------------- local
 class _LocalStore:
     mode = "local"
@@ -61,7 +86,9 @@ class _LocalStore:
     def __init__(self, path: str):
         self.lock = threading.RLock()
         try:
-            self.conn = sqlite3.connect(path, check_same_thread=False)
+            self.conn = sqlite3.connect(path, check_same_thread=False, timeout=30)
+            # the API reads while the worker process writes
+            self.conn.execute("PRAGMA journal_mode=WAL")
             with self.lock, self.conn:
                 self.conn.executescript(
                     """
@@ -111,40 +138,30 @@ class _LocalStore:
 
     def search(self, tenant_id, vector, top_k, document_ids):
         query = _normalize(vector)
-        sql = (
-            "SELECT document_id, chunk_index, filename, page, text, vector "
-            "FROM chunks WHERE tenant_id = ?"
-        )
+        where = "tenant_id = ?"
         params: list = [tenant_id]
         if document_ids:
-            sql += " AND document_id IN (%s)" % ",".join("?" * len(document_ids))
+            where += " AND document_id IN (%s)" % ",".join("?" * len(document_ids))
             params += list(document_ids)
         try:
             with self.lock:
-                rows = self.conn.execute(sql, params).fetchall()
+                # vectors only: the text is read later, just for the winners
+                rows = self.conn.execute(
+                    f"SELECT id, vector FROM chunks WHERE {where}", params
+                ).fetchall()
+                best = _top_matches(query, rows, top_k)
+                hits = []
+                for score, row_id in best:
+                    row = self.conn.execute(
+                        "SELECT document_id, filename, page, chunk_index, text "
+                        "FROM chunks WHERE id = ? AND tenant_id = ?",
+                        (row_id, tenant_id),
+                    ).fetchone()
+                    if row:  # may have been re-indexed a moment ago
+                        hits.append(SearchHit(score, *row))
         except sqlite3.Error as exc:
             raise VectorStoreError(f"Vector store error while searching: {exc}") from exc
-
-        scored = []
-        for row in rows:
-            stored = array.array("f")
-            stored.frombytes(row[5])
-            if len(stored) != len(query):
-                raise _dim_error(len(stored), len(query))
-            scored.append((sum(map(operator.mul, query, stored)), row))
-
-        best = heapq.nlargest(top_k, scored, key=lambda item: item[0])
-        return [
-            SearchHit(
-                score=float(score),
-                document_id=row[0],
-                filename=row[2],
-                page=row[3],
-                chunk_index=row[1],
-                text=row[4],
-            )
-            for score, row in best
-        ]
+        return hits
 
     def delete(self, tenant_id, document_id):
         try:

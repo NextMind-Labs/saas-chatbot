@@ -1,5 +1,6 @@
 
 venv/
+.venv/
 __pycache__/
 *.py[cod]
 
@@ -14,3 +15,6 @@ storage/*
 .idea/
 .vscode/
 .DS_Store
+
+*.zip
+examples/sync_state.json

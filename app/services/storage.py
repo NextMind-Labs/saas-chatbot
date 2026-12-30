@@ -1,4 +1,5 @@
 """Tenant-scoped file storage on local disk."""
+import shutil
 import uuid
 from pathlib import Path
 
@@ -27,6 +28,10 @@ def resolve_path(relative_path: str) -> Path:
     if not full.is_relative_to(base):
         raise ValueError("Invalid storage path")
     return full
+
+
+def delete_tenant_files(tenant_id: int) -> None:
+    shutil.rmtree(resolve_path(f"tenants/{int(tenant_id)}"), ignore_errors=True)
 
 
 def delete_file(relative_path: str) -> None:

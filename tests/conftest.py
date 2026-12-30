@@ -1,5 +1,6 @@
-"""Test setup: SQLite in memory + embedded in-memory Qdrant + fake Ollama.
-No Postgres, Docker, or Ollama needed. Run with:  pytest -v"""
+"""Test setup: temporary database + in-memory vectors + fake Ollama.
+No Postgres or Ollama needed:  pytest
+To run the same tests on PostgreSQL:  TEST_DATABASE_URL=postgresql+psycopg2://... pytest"""
 import hashlib
 import math
 import os
@@ -7,19 +8,22 @@ import re
 import tempfile
 
 # Must be set BEFORE the app is imported.
-os.environ["DATABASE_URL"] = "sqlite://"
-os.environ["JWT_SECRET_KEY"] = "test-secret-key-for-pytest-0123456789"
-os.environ["STORAGE_PATH"] = tempfile.mkdtemp(prefix="rag_tests_")
+_tmp = tempfile.mkdtemp(prefix="rag_tests_")
+os.environ["APP_ENV"] = "development"
+os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL") or f"sqlite:///{_tmp}/test.db"
+os.environ["JWT_SECRET_KEY"] = "test-key-for-pytest-0123456789-0123456789"
+os.environ["STORAGE_PATH"] = _tmp
 os.environ["QDRANT_URL"] = ":memory:"
+os.environ["WORKER_IN_API"] = "false"
+os.environ["WARM_UP_MODELS"] = "false"
+os.environ["ALLOW_PUBLIC_REGISTRATION"] = "true"
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
 
+from app import worker
 from app.core.config import settings
-from app.db.session import Base, get_db
+from app.db.session import Base, engine
 from app.main import app
 from app.services import ollama, vector_store
 
@@ -38,16 +42,20 @@ def fake_embed(texts):
     return vectors
 
 
-def fake_chat(messages, temperature=None):
+def fake_stream(messages, temperature=None, stats=None):
     CALLS["chat"].append(messages)
-    return "According to the company documents, here is the answer [1]."
+    yield "According to the company documents, "
+    yield "here is the answer [1]."
+    if stats is not None:
+        stats.update(prompt_eval_count=100, eval_count=20, done_reason="stop")
 
 
 @pytest.fixture(autouse=True)
 def fakes(monkeypatch):
     CALLS["chat"].clear()
     monkeypatch.setattr(ollama, "embed_texts", fake_embed)
-    monkeypatch.setattr(ollama, "chat_completion", fake_chat)
+    monkeypatch.setattr(ollama, "chat_stream", fake_stream)
+    monkeypatch.setattr(ollama, "is_loaded", lambda: True)
     monkeypatch.setattr(settings, "RETRIEVAL_MIN_SCORE", 0.05)
     vector_store.reset_client()  # fresh in-memory Qdrant for every test
     yield
@@ -56,26 +64,16 @@ def fakes(monkeypatch):
 
 @pytest.fixture()
 def client():
-    engine = create_engine(
-        "sqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
+    Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
-    TestSession = sessionmaker(bind=engine, autoflush=False, autocommit=False)
-
-    def override_get_db():
-        db = TestSession()
-        try:
-            yield db
-        finally:
-            db.close()
-
-    app.dependency_overrides[get_db] = override_get_db
     with TestClient(app) as c:
         yield c
-    app.dependency_overrides.clear()
-    engine.dispose()
+
+
+def drain():
+    """Run the background worker until the queue is empty."""
+    while worker.run_once():
+        pass
 
 
 def make_tenant(client, slug, email=None, password="Passw0rd123"):
@@ -118,8 +116,14 @@ REFUND_TEXT = (
 
 
 def upload(client, headers, name="policy.txt", content=REFUND_TEXT, process=False):
-    return client.post(
+    """With process=True the worker is run too, and the final document is returned."""
+    response = client.post(
         f"/api/v1/documents?process={'true' if process else 'false'}",
         headers=headers,
         files={"file": (name, content.encode("utf-8"), "text/plain")},
     )
+    if process and response.status_code == 201:
+        assert response.json()["status"] == "queued"
+        drain()
+        return client.get(f"/api/v1/documents/{response.json()['id']}", headers=headers)
+    return response

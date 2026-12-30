@@ -8,10 +8,13 @@ from dataclasses import dataclass
 CONTENT_TYPES = {
     "pdf": "application/pdf",
     "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     "txt": "text/plain",
+    "md": "text/markdown",
+    "csv": "text/csv",
 }
 
-MAX_DOCX_UNCOMPRESSED_BYTES = 200 * 1024 * 1024  # zip-bomb guard
+MAX_OFFICE_UNCOMPRESSED_BYTES = 200 * 1024 * 1024  # zip-bomb guard
 
 
 class FileValidationError(Exception):
@@ -68,18 +71,19 @@ def validate_upload(
         if b"%PDF-" not in data[:1024]:
             raise FileValidationError("File content is not a valid PDF", 400)
 
-    elif ext == "docx":
+    elif ext in ("docx", "xlsx"):
+        main_part = "word/document.xml" if ext == "docx" else "xl/workbook.xml"
         try:
             with zipfile.ZipFile(io.BytesIO(data)) as zf:
                 names = set(zf.namelist())
-                if "word/document.xml" not in names:
-                    raise FileValidationError("File content is not a valid DOCX", 400)
-                if sum(i.file_size for i in zf.infolist()) > MAX_DOCX_UNCOMPRESSED_BYTES:
-                    raise FileValidationError("DOCX is too large when uncompressed", 413)
+                if main_part not in names:
+                    raise FileValidationError(f"File content is not a valid {ext.upper()}", 400)
+                if sum(i.file_size for i in zf.infolist()) > MAX_OFFICE_UNCOMPRESSED_BYTES:
+                    raise FileValidationError(f"{ext.upper()} is too large when uncompressed", 413)
         except zipfile.BadZipFile:
-            raise FileValidationError("File content is not a valid DOCX", 400)
+            raise FileValidationError(f"File content is not a valid {ext.upper()}", 400)
 
-    elif ext == "txt":
+    else:
         has_utf16_bom = data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE))
         if b"\x00" in data[:8192] and not has_utf16_bom:
             raise FileValidationError("File looks binary, not plain text", 400)
